@@ -34,6 +34,9 @@ log = logging.getLogger("psychoacoustics")
 # Typ für Fortschritts-Rückmeldungen: (Anteil 0..1, Text)
 ProgressFn = Callable[[float, str], None]
 
+MIN_AUDIO_DURATION_S = 1.0
+SILENCE_PEAK_THRESHOLD = 1e-6
+
 
 def _noop(_p: float, _msg: str) -> None:
     pass
@@ -96,8 +99,6 @@ def load_audio(path: Path, cfg: FeatureConfig) -> Tuple[np.ndarray, int]:
 
     if y.ndim > 1:  # falls mono=False gewählt wurde
         y = np.mean(y, axis=0)
-    if y.size < cfg.n_fft:
-        raise ValueError("Das Signal ist zu kurz für eine Analyse.")
     if not np.all(np.isfinite(y)):
         y = np.nan_to_num(y)
     return y.astype(np.float32), sr
@@ -176,6 +177,12 @@ def extract_features(path: Path, cfg: FeatureConfig,
     progress(0.05, "Lade Audio …")
     y, sr = load_audio(path, cfg)
     duration = len(y) / sr
+    if duration < MIN_AUDIO_DURATION_S:
+        raise ValueError(
+            f"Audio is too short ({duration:.1f} s, minimum {MIN_AUDIO_DURATION_S:g} s)."
+        )
+    if np.max(np.abs(y)) <= SILENCE_PEAK_THRESHOLD:
+        raise ValueError("Audio is silent; no signal to analyse.")
 
     progress(0.25, "STFT + A-Gewichtung …")
     weighted = perceptual_weighted_power(y, sr, cfg)
