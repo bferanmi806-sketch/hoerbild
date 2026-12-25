@@ -41,6 +41,10 @@ class ImpressionCliTests(unittest.TestCase):
                     if expected:
                         self.assertEqual(report["hoerer_eindruck"]["notiz"], expected)
                         self.assertIn(expected, markdown)
+                        self.assertEqual(markdown.count("## Mein Eindruck (Hörer)"), 1)
+                        self.assertLess(markdown.index(report["zusammenfassung_fuer_llm"]),
+                                        markdown.index("## Mein Eindruck (Hörer)"))
+                        self.assertLess(markdown.index("## Mein Eindruck (Hörer)"), markdown.index("## Eckdaten"))
                     else:
                         self.assertNotIn("hoerer_eindruck", report)
                         self.assertNotIn("## Mein Eindruck", markdown)

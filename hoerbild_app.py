@@ -1194,12 +1194,7 @@ class HoerbildApp(tk.Tk):
 
     @staticmethod
     def _markdown_full(b: dict) -> str:
-        md = sem.to_markdown(b)
-        ab = lis.markdown_abschnitt(b)
-        if ab:
-            i = md.find("## Eckdaten")
-            md = (md[:i] + ab + "\n" + md[i:]) if i >= 0 else md + "\n" + ab
-        return md
+        return sem.to_markdown(b)
 
     def _refresh_report_views(self) -> None:
         self._eind_rep_job = None

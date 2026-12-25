@@ -1529,7 +1529,7 @@ def to_markdown(b: dict) -> str:
               "## Verlauf"]
     impression = lis.markdown_abschnitt(b)
     if impression:
-        zeilen[3:3] = ["", impression]
+        zeilen[5:5] = [impression]
     for s in b["zeitlicher_verlauf"]:
         zeilen.append(f"### {s['zeitspanne']['text']} · Teil {s['struktur']['label']} · "
                       f"{s['struktur']['rolle_vermutet']}")
@@ -1572,6 +1572,11 @@ def main(argv=None) -> int:
         p.error("--out: .md ist für Markdown reserviert. Bitte einen JSON-Dateinamen angeben.")
     if a.fenster is not None and (not np.isfinite(a.fenster) or a.fenster <= 0):
         p.error("--fenster muss eine endliche Zahl größer als 0 sein.")
+    eindruck = None
+    if a.impression is not None:
+        eindruck = lis.laden(a.input, quelle=a.impression)
+        if eindruck is None:
+            p.error(f"--impression: Datei nicht lesbar oder ungültig: {a.impression}")
     try:
         cfg = pa.FeatureConfig()
         scfg = SemanticConfig() if a.fenster is None else SemanticConfig(segment_modus="fest", fenster_s=a.fenster)
@@ -1583,7 +1588,9 @@ def main(argv=None) -> int:
             log.info("Lyrics: %s (%s, %d Zeilen)", lp, ly.format, len(ly.zeilen))
         bericht = build_report(feats, cfg, scfg, lambda f, msg: log.info("Semantik %3d%% %s", f * 100, msg), ly)
         if not a.no_impression:
-            lis.in_bericht(bericht, lis.laden(a.input, quelle=a.impression))
+            if a.impression is None:
+                eindruck = lis.laden(a.input)
+            lis.in_bericht(bericht, eindruck)
         out = a.out or a.input.with_name(a.input.stem + "_llm.json")
         out.write_text(to_json(bericht, a.kompakt), encoding="utf-8")
         md_out = out.with_suffix(".md")
