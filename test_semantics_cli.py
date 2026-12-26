@@ -18,6 +18,15 @@ def printed(stream):
 
 
 class SemanticsCliTests(unittest.TestCase):
+    def test_missing_explicit_impression_stops_before_analysis(self):
+        with TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.json"
+            with patch.object(semantics.pa, "extract_features", side_effect=AssertionError("unexpected analysis")):
+                with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exit_info:
+                    semantics.main(["song.wav", "--impression", str(missing)])
+                self.assertEqual(exit_info.exception.code, 2)
+                self.assertIn("--impression", err.getvalue())
+                self.assertIn(str(missing), err.getvalue())
     def test_help_works_on_legacy_consoles(self):
         for module in (semantics, semantics.pa):
             for encoding in ("cp1252", "cp850", "ascii"):
