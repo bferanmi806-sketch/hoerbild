@@ -1073,7 +1073,10 @@ def _vergleich(vor: dict, jetzt: dict) -> str:
     if tv != tj and jetzt["har"]["tonart"].get("korrelation", 0) > 0.55 \
             and vor["har"]["tonart"].get("korrelation", 0) > 0.55:
         teile.append(f"Tonartwechsel {tv} → {tj}")
-    return ", ".join(teile).capitalize() + "." if teile else "Kaum Veränderung – setzt das Vorherige fort."
+    if not teile:
+        return "Kaum Veränderung – setzt das Vorherige fort."
+    text = ", ".join(teile)
+    return text[0].upper() + text[1:] + "."
 
 
 def _segment_text(seg: dict) -> str:
@@ -1557,8 +1560,9 @@ def save_report(bericht: dict, json_pfad: Path, md_pfad: Optional[Path] = None) 
 # Kommandozeile
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
+    pa.make_stdout_safe()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    p = argparse.ArgumentParser(description="Audio → semantisches JSON für LLMs")
+    p = argparse.ArgumentParser(description="Audio -> semantisches JSON für LLMs")
     p.add_argument("input", type=Path)
     p.add_argument("--out", type=Path, help="Ziel-JSON (Standard: <name>_llm.json, .md ist für Markdown reserviert)")
     p.add_argument("--fenster", type=float, help="feste Fenster in Sekunden (größer als 0) statt automatisch")
@@ -1596,10 +1600,11 @@ def main(argv=None) -> int:
         md_out = out.with_suffix(".md")
         md_out.write_text(to_markdown(bericht), encoding="utf-8")
         log.info("Gespeichert: %s, %s", out, md_out)
-        print(bericht["zusammenfassung_fuer_llm"])
     except (FileNotFoundError, IsADirectoryError, ValueError, RuntimeError) as exc:
         log.error("%s", exc)
         return 1
+    # Outside the try: a console problem is not a failed analysis.
+    print(bericht["zusammenfassung_fuer_llm"])
     return 0
 
 

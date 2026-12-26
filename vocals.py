@@ -30,9 +30,11 @@ Alle Schwellen stehen in lesbaren Tabellen (`_stufe`) bzw. if/else-Ketten.
 
 from __future__ import annotations
 
+import codecs
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from itertools import groupby
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -83,6 +85,7 @@ class LyricLine:
     abschnitt: Optional[str] = None  # z. B. "Chorus" aus [Chorus]
     zeit_geschaetzt: bool = False    # True = Zeiten automatisch verteilt/geschätzt
     woerter: list = field(default_factory=list)  # [(zeit, wort)] aus erweitertem LRC
+    srt_row: Optional[int] = field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -112,7 +115,17 @@ def _sek(mm: str, ss: str) -> float:
 
 def _lies_datei(pfad: Path) -> str:
     roh = Path(pfad).read_bytes()
-    for enc in ("utf-8-sig", "utf-16", "cp1252", "latin-1"):
+    kodierungen = ["utf-8-sig", "cp1252", "latin-1"]
+    # UTF-16 nimmt fast jede Bytefolge gerader Länge an. Für UTF-16 sprechen nur ein BOM, viele
+    # Nullbytes (Ziffern, Satzzeichen, lateinische Schrift) oder ein Nullbyte nach den meisten
+    # Zeilenumbrüchen. Das letzte gilt in jeder Schrift, auch in Thailändisch ohne Zeitstempel.
+    if (roh.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+            or roh[1::2].count(0) > len(roh) // 16
+            or 2 * roh.count(b"\n\x00") > roh.count(b"\n")):
+        kodierungen.insert(0, "utf-16")
+    elif b"\x00" in roh:  # ein verirrtes Nullbyte in UTF-8, oder eine einzelne Zeile in UTF-16
+        kodierungen.insert(1, "utf-16")
+    for enc in kodierungen:
         try:
             text = roh.decode(enc)
             if enc == "utf-16" and "\x00" in text:
@@ -146,8 +159,12 @@ def parse_lyrics(text: str, quelle: Optional[str] = None) -> Lyrics:
     # ---------- SRT
     if _SRT_TIME.search(text):
         zeilen, meta = [], {}
-        bloecke = re.split(r"\n\s*\n", text.strip())
-        for b in bloecke:
+        # Keep source rows before joining subtitle text and sorting by time.
+        for has_text, block in groupby(enumerate(roh, 1), key=lambda item: bool(item[1].strip())):
+            if not has_text:
+                continue
+            first_row, first_line = next(block)
+            b = "\n".join([first_line, *(line for _, line in block)])
             m = _SRT_TIME.search(b)
             if not m:
                 continue
@@ -157,7 +174,11 @@ def parse_lyrics(text: str, quelle: Optional[str] = None) -> Lyrics:
             inhalt = " ".join(l.strip() for l in b[m.end():].split("\n") if l.strip())
             inhalt = re.sub(r"<[^>]+>", "", inhalt)
             if inhalt:
-                zeilen.append(LyricLine(t0, t1, inhalt))
+                start = m.end()
+                while start < len(b) and b[start].isspace():
+                    start += 1
+                row = first_row + b.count("\n", 0, start)
+                zeilen.append(LyricLine(t0, t1, inhalt, srt_row=row))
         return Lyrics(sorted(zeilen, key=lambda z: z.start), "srt", meta, quelle)
 
     # ---------- LRC
@@ -389,14 +410,31 @@ _POSITIV = {"liebe": 1.0, "freude": 1.0, "staerke": 0.6}
 _NEGATIV = {"aggression": 0.8, "trauer": 1.0, "zweifel": 0.4}
 _ERREGEND = {"aggression": 1.0, "freude": 0.7, "staerke": 0.6, "provokation": 0.6}
 
+# Englische Einträge im WORTSCHATZ, die im Deutschen etwas ganz anderes heißen.
+_NUR_ENGLISCH = {"war", "die", "hell"}
+# Häufige Wörter, die es nur in einer der beiden Sprachen gibt (also nicht "in", "so", "was", "will").
+_DEUTSCHE_WOERTER = set(
+    "ich du er sie es wir ihr mich mir dich dir uns mein meine dein deine und oder aber nicht kein keine "
+    "der das den dem des ein eine einen einem einer ist sind bin bist hab habe hast wird wenn wie wo "
+    "auf aus bei mit von vom zu zum zur im für nach über noch nur auch schon hier heute".split())
+_ENGLISCHE_WOERTER = set(
+    "i i'm you he she it we they me my your his her our and or but not the a an is are were be been "
+    "have has if when how where on out at with of to from for this that there here just don't can't".split())
+
 
 def _normalisiere(s: str) -> str:
     return unicodedata.normalize("NFC", s.lower())
 
 
+def _ist_deutsch(tokens: list[str]) -> bool:
+    return sum(w in _DEUTSCHE_WOERTER for w in tokens) > sum(w in _ENGLISCHE_WOERTER for w in tokens)
+
+
 def _treffer(text: str) -> dict:
     t = _normalisiere(text)
     tokens = re.findall(r"[a-zäöüß']+", t)
+    if _ist_deutsch(tokens):
+        tokens = [w for w in tokens if w not in _NUR_ENGLISCH]
     zaehl = {k: 0 for k in WORTSCHATZ}
     for kat, liste in WORTSCHATZ.items():
         for e in liste:

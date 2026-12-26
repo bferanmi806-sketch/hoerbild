@@ -21,6 +21,9 @@ USER_AGENT = "Hoerbild/2.0 (https://github.com/clean09/hoerbild)"
 TAG_RE = re.compile(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]")
 WORD_RE = re.compile(r"<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>")
 LEAD_TAGS_RE = re.compile(r"^\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*)+")
+# "01 - Song", "1. Song" und "01 Song", aber nicht "99 Luftballons": eine Zahl ohne
+# Trennzeichen und ohne führende Null kann zum Titel oder Künstler gehören.
+TRACK_NO_RE = re.compile(r"^\s*(?:\d{1,3}\s*[-–—._)]+|0\d{1,2})\s+(?=\S)")
 _GENERIC_DIRS = {"music", "musik", "downloads", "desktop", "audio", "songs",
                  "mp3", "users", "documents", "dokumente", "eigene musik"}
 
@@ -30,7 +33,7 @@ _GENERIC_DIRS = {"music", "musik", "downloads", "desktop", "audio", "songs",
 # --------------------------------------------------------------------------- #
 def clean_title(s: str) -> str:
     s = s or ""
-    s = re.sub(r"^\s*\d{1,3}\s*[-._)]*\s+(?=\S)", "", s)          # Tracknummer
+    s = TRACK_NO_RE.sub("", s)
     s = re.sub(r"[\(\[]\s*(?:prod\.?|produced)\s+by\b[^\)\]]*[\)\]]", "", s, flags=re.I)
     s = re.sub(r"\s*\b(?:prod\.?|produced)\s+by\b.*$", "", s, flags=re.I)
     s = re.sub(r"[\(\[]\s*(?:feat|ft|featuring)\b\.?[^\)\]]*[\)\]]", "", s, flags=re.I)
@@ -62,7 +65,7 @@ def guess_meta(path) -> tuple[str, str, dict]:
     ta, tt = _from_tags(p)
     info = {"tags": (ta, tt)}
     artist, title = "", ""
-    stem = re.sub(r"^\s*\d{1,3}\s*[-._)]*\s+(?=\S)", "", p.stem)
+    stem = TRACK_NO_RE.sub("", p.stem)
     m = re.match(r"^(.+?)\s+[-–—]\s+(.+)$", stem)
     if m:
         artist, title = m.group(1).strip(), m.group(2).strip()
@@ -70,7 +73,7 @@ def guess_meta(path) -> tuple[str, str, dict]:
         title = p.stem
         album = p.parent
         gp = album.parent.name if album.parent != album else ""
-        if gp and gp.lower() not in _GENERIC_DIRS:
+        if (album.name.lower() not in _GENERIC_DIRS and gp and gp.lower() not in _GENERIC_DIRS   ):
             artist = gp
         else:
             am = re.match(r"^(.+?)\s+[-–—]\s+.+$", album.name)
@@ -181,19 +184,18 @@ def build_timeline(text: str):
             content = WORD_RE.sub("", content).strip()
             if not content or voc._SECTION.match(content):
                 continue
-            t0 = voc._sek(tags[0].group(1), tags[0].group(2)) if tags else None
-            pending.append((r, content, t0))
-        for r, content, t0 in pending:            # 1. Zeilen mit Zeitstempel
-            if t0 is None:
-                continue
-            c = [i for i, z in enumerate(zl) if i not in used and z.text == content]
-            if c:
-                i = min(c, key=lambda i: abs((zl[i].start or 0) - t0))
-                used.add(i)
-                out.append({"t": zl[i].start, "e": zl[i].ende or zl[i].start,
-                            "text": content, "row": r})
-        for r, content, t0 in pending:            # 2. Zeilen ohne Zeitstempel
-            if t0 is not None:
+            times = [voc._sek(m.group(1), m.group(2)) for m in tags]
+            pending.append((r, content, times))
+        for r, content, times in pending:         # 1. Zeilen mit Zeitstempel (jede Zeit)
+            for t0 in times:
+                c = [i for i, z in enumerate(zl) if i not in used and z.text == content]
+                if c:
+                    i = min(c, key=lambda i: abs((zl[i].start or 0) - t0))
+                    used.add(i)
+                    out.append({"t": zl[i].start, "e": zl[i].ende or zl[i].start,
+                                "text": content, "row": r})
+        for r, content, times in pending:         # 2. Zeilen ohne Zeitstempel
+            if times:
                 continue
             c = [i for i, z in enumerate(zl) if i not in used and z.text == content
                  and z.zeit_geschaetzt]
@@ -202,6 +204,10 @@ def build_timeline(text: str):
                 used.add(i)
                 out.append({"t": zl[i].start, "e": zl[i].ende or zl[i].start,
                             "text": content, "row": r})
+    elif ly.format == "srt":
+        for z in zl:
+            out.append({"t": z.start, "e": z.ende or z.start,
+                        "text": z.text, "row": z.srt_row})
     else:
         pos = 1
         for z in sorted(zl, key=lambda z: z.start or 0):
