@@ -137,6 +137,18 @@ def fmt_tag(t: float, bracket="[]") -> str:
     return f"{bracket[0]}{cs // 6000:02d}:{(cs % 6000) / 100:05.2f}{bracket[1]}"
 
 
+def lrc_offset_seconds(text: str) -> float:
+    """Read the offset even before the first LRC timestamp has been added."""
+    offset = 0.0
+    for line in text.splitlines():
+        meta = voc._LRC_META.match(line.strip())
+        if meta and meta.group(1).lower() == "offset":
+            parsed = voc.parse_lrc_offset(meta.group(2).strip())
+            if parsed is not None:
+                offset = parsed
+    return offset
+
+
 def set_anchor_in_line(line: str, t: float) -> Optional[str]:
     """Ersetzt führende Zeitstempel durch [mm:ss.xx]; None bei leerer/Abschnitts-/Meta-Zeile."""
     s = line.strip()
