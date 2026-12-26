@@ -653,7 +653,8 @@ class HoerbildApp(tk.Tk):
             return False
         t = self.lyrics_txt
         pos = float(self.player.position)
-        new = ls.set_anchor_in_line(t.get(f"{row}.0", f"{row}.end"), pos)
+        offset = ls.lrc_offset_seconds(t.get("1.0", "end-1c"))
+        new = ls.set_anchor_in_line(t.get(f"{row}.0", f"{row}.end"), pos + offset)
         if new is None:
             self.status_lbl.configure(
                 text="Anker nicht möglich: leere Zeile oder Abschnittsmarke")

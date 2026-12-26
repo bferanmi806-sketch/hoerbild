@@ -35,6 +35,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from itertools import groupby
+from math import isfinite
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -111,6 +112,15 @@ _SECTION = re.compile(r"^\s*[\[(]\s*([A-Za-zÄÖÜäöüß][^\]\)]{0,40})[\])]\s
 def _sek(mm: str, ss: str) -> float:
     ss = ss.replace(":", ".")
     return int(mm) * 60 + float(ss)
+
+
+def parse_lrc_offset(value: str) -> float | None:
+    """Convert an LRC offset in milliseconds to seconds, or return None if invalid."""
+    try:
+        seconds = float(value) / 1000.0
+    except ValueError:
+        return None
+    return seconds if isfinite(seconds) else None
 
 
 def _lies_datei(pfad: Path) -> str:
@@ -192,10 +202,9 @@ def parse_lyrics(text: str, quelle: Optional[str] = None) -> Lyrics:
                 k, v = mm.group(1).lower(), mm.group(2).strip()
                 meta[k] = v
                 if k == "offset":
-                    try:
-                        offset = float(v) / 1000.0  # ms; positiv = Text früher
-                    except ValueError:
-                        pass
+                    parsed_offset = parse_lrc_offset(v)
+                    if parsed_offset is not None:
+                        offset = parsed_offset
                 continue
             sec = _SECTION.match(s)
             if sec and not _LRC_TAG.match(s):
