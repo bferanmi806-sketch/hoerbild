@@ -32,12 +32,12 @@ def test_switching_language_keeps_impression_keys_and_selections(tmp_path, monke
             def tag_y(chip):
                 y = 0
                 widget = chip
-                while widget is not canvas:
+                while widget is not app._impression_content:
                     y += widget.winfo_y()
                     widget = widget.master
                 return y
 
-            canvas.yview_moveto(0)
+            canvas.yview_moveto(tag_y(first) / canvas.bbox("all")[3])
             app.update()
             # Canvas coordinates avoid window-manager timing differences on Windows.
             assert canvas.canvasy(0) <= tag_y(first) < canvas.canvasy(canvas.winfo_height())

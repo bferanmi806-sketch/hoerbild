@@ -827,7 +827,23 @@ class HoerbildApp(tk.Tk):
 
     def _build_eindruck(self, tab) -> None:
         tab.columnconfigure(0, weight=1)
-        tab.rowconfigure(1, weight=1)
+        tab.rowconfigure(0, weight=1)
+        viewport = tk.Frame(tab, bg=BG)
+        viewport.grid(row=0, column=0, sticky="nsew", padx=16, pady=(8, 0))
+        viewport.columnconfigure(0, weight=1)
+        viewport.rowconfigure(0, weight=1)
+        impression_canvas = tk.Canvas(viewport, bg=BG, highlightthickness=0, height=1)
+        impression_canvas.grid(row=0, column=0, sticky="nsew")
+        scrollbar = ttk.Scrollbar(viewport, orient="vertical", command=impression_canvas.yview,
+                                  style="Dark.Vertical.TScrollbar")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        impression_canvas.configure(yscrollcommand=scrollbar.set)
+        content = tk.Frame(impression_canvas, bg=BG, pady=4)
+        window = impression_canvas.create_window(0, 0, window=content, anchor="nw")
+        impression_canvas.bind("<Configure>", lambda e: impression_canvas.itemconfigure(window, width=e.width))
+        content.bind("<Configure>", lambda e: impression_canvas.configure(scrollregion=impression_canvas.bbox("all")))
+        self._tag_canvas = impression_canvas
+        self._impression_content = content
         self._impression_labels = []
         self._tag_flows = []
 
@@ -844,8 +860,8 @@ class HoerbildApp(tk.Tk):
             tk.Frame(f, bg=LINE, height=1).pack(side="left", fill="x",
                                                 expand=True, padx=(8, 0))
 
-        top = tk.Frame(tab, bg=BG)
-        top.grid(row=0, column=0, sticky="ew", padx=16, pady=(8, 0))
+        top = tk.Frame(content, bg=BG)
+        top.pack(fill="x")
 
         # Mixer: 8 Kanalzüge nebeneinander
         chan = tk.Frame(top, bg=BG, highlightthickness=1,
@@ -902,21 +918,8 @@ class HoerbildApp(tk.Tk):
         self.mark_list.bind("<BackSpace>", lambda e: self._delete_mark())
 
         # Schlagwörter: je Gruppe eine Zeile
-        tag_area = tk.Frame(tab, bg=BG)
-        tag_area.grid(row=1, column=0, sticky="nsew", padx=16, pady=(8, 0))
-        tag_area.columnconfigure(0, weight=1)
-        tag_area.rowconfigure(0, weight=1)
-        tag_canvas = tk.Canvas(tag_area, bg=BG, highlightthickness=0, height=1)
-        tag_canvas.grid(row=0, column=0, sticky="nsew")
-        tag_scroll = ttk.Scrollbar(tag_area, orient="vertical", command=tag_canvas.yview,
-                                   style="Dark.Vertical.TScrollbar")
-        tag_scroll.grid(row=0, column=1, sticky="ns")
-        tag_canvas.configure(yscrollcommand=tag_scroll.set)
-        self._tag_canvas = tag_canvas
-        tags = tk.Frame(tag_canvas, bg=BG, pady=4)
-        tag_window = tag_canvas.create_window(0, 0, window=tags, anchor="nw")
-        tag_canvas.bind("<Configure>", lambda e: tag_canvas.itemconfigure(tag_window, width=e.width))
-        tags.bind("<Configure>", lambda e: tag_canvas.configure(scrollregion=tag_canvas.bbox("all")))
+        tags = tk.Frame(content, bg=BG, pady=4)
+        tags.pack(fill="x", pady=(8, 0))
         head(tags, "SCHLAGWÖRTER")
         self._tag_chips = {}
         for gname, tl in lis.TAG_GRUPPEN.items():
@@ -936,7 +939,7 @@ class HoerbildApp(tk.Tk):
 
         def scroll_tags(event):
             direction = -1 if getattr(event, "num", None) == 4 or getattr(event, "delta", 0) > 0 else 1
-            tag_canvas.yview_scroll(direction, "units")
+            impression_canvas.yview_scroll(direction, "units")
             return "break"
 
         def bind_tag_scroll(widget):
@@ -945,11 +948,11 @@ class HoerbildApp(tk.Tk):
             for child in widget.winfo_children():
                 bind_tag_scroll(child)
 
-        bind_tag_scroll(tag_canvas)
+        bind_tag_scroll(tags)
 
         # Notiz
         nf = tk.Frame(tab, bg=BG)
-        nf.grid(row=2, column=0, sticky="ew", padx=16, pady=(2, 6))
+        nf.grid(row=1, column=0, sticky="ew", padx=16, pady=(2, 6))
         label(nf, "Notiz (optional)", bg=BG, fg=MUTED,
               font=(FONT, 9)).pack(side="left", padx=(0, 12))
         language_bar = tk.Frame(nf, bg=BG)
