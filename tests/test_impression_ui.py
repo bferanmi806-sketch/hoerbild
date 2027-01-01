@@ -22,6 +22,15 @@ def test_switching_language_keeps_impression_keys_and_selections(tmp_path, monke
     monkeypatch.setattr(i18n, "settings_path", lambda: settings)
     app = HoerbildApp()
     try:
+        app.nb.select(2)
+        app.update()
+
+        def assert_tags_visible():
+            tab = app.nametowidget(app.nb.tabs()[2])
+            bottom = tab.winfo_rooty() + tab.winfo_height()
+            for chip in app._tag_chips.values():
+                assert chip.winfo_rooty() + chip.winfo_height() <= bottom
+
         app.eindruck = {"regler": {"energie": 75}, "tags": ["fröhlich"],
                         "markierungen": [{"zeit_s": 2.5, "art": "gaensehaut"}],
                         "notiz": "Test"}
@@ -29,9 +38,15 @@ def test_switching_language_keeps_impression_keys_and_selections(tmp_path, monke
         original = copy.deepcopy(app.eindruck)
         chip = app._tag_chips["fröhlich"]
         assert chip.active and chip.text == "fröhlich"
+        assert_tags_visible()
 
+        app._language_choice.focus_force()
+        app.update()
         app._language_var.set("English")
-        app._change_impression_language()
+        app._language_choice.event_generate("<<ComboboxSelected>>")
+        app.update()
+        assert app.focus_get() is app and not app._typing()
+        assert_tags_visible()
         assert chip.active and chip.text == "fröhlich" and chip._label == "cheerful"
         assert "Goosebumps" in app.mark_list.get(0)
         assert app.eindruck == original
@@ -39,6 +54,8 @@ def test_switching_language_keeps_impression_keys_and_selections(tmp_path, monke
 
         app._language_var.set("Deutsch")
         app._change_impression_language()
+        app.update()
+        assert_tags_visible()
         assert chip.active and chip._label == "fröhlich"
         assert "Gänsehaut" in app.mark_list.get(0)
         assert app.eindruck == original

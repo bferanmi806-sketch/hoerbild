@@ -567,9 +567,9 @@ class HoerbildApp(tk.Tk):
             self._apply_eindruck_to_ui()
             self._redraw_marks()
             if e:
-                self.status_lbl.configure(text="Eindruck geladen")
+                self.status_lbl.configure(text=self._tr("Eindruck geladen"))
         except Exception as exc:  # noqa: BLE001
-            self.status_lbl.configure(text=f"Eindruck nicht lesbar: {exc}")
+            self.status_lbl.configure(text=f"{self._tr('Eindruck nicht lesbar')}: {exc}")
         try:
             lp = voc.finde_passende_lyrics(path)
             if lp and not self.lyrics_txt.get("1.0", "end").strip():
@@ -800,6 +800,7 @@ class HoerbildApp(tk.Tk):
         return ii.translate(text, self.impression_language)
 
     def _change_impression_language(self, _event=None) -> None:
+        self.focus_set()
         language = next((key for key, label in ii.LANGUAGES.items()
                          if label == self._language_var.get()), None)
         if language is None or language == self.impression_language:
@@ -826,7 +827,7 @@ class HoerbildApp(tk.Tk):
 
     def _build_eindruck(self, tab) -> None:
         tab.columnconfigure(0, weight=1)
-        tab.rowconfigure(2, weight=1)
+        tab.rowconfigure(1, weight=1)
         self._impression_labels = []
         self._tag_flows = []
 
@@ -843,19 +844,8 @@ class HoerbildApp(tk.Tk):
             tk.Frame(f, bg=LINE, height=1).pack(side="left", fill="x",
                                                 expand=True, padx=(8, 0))
 
-        language_bar = tk.Frame(tab, bg=BG)
-        language_bar.grid(row=0, column=0, sticky="ew", padx=16, pady=(8, 0))
-        label(language_bar, "Sprache / Language", bg=BG, fg=MUTED,
-              font=(FONT, 9)).pack(side="left", padx=(0, 8))
-        self._language_var = tk.StringVar(value=ii.LANGUAGES[self.impression_language])
-        language_choice = ttk.Combobox(language_bar, textvariable=self._language_var,
-                                       values=tuple(ii.LANGUAGES.values()),
-                                       state="readonly", width=10)
-        language_choice.pack(side="left")
-        language_choice.bind("<<ComboboxSelected>>", self._change_impression_language)
-
         top = tk.Frame(tab, bg=BG)
-        top.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 0))
+        top.grid(row=0, column=0, sticky="ew", padx=16, pady=(8, 0))
 
         # Mixer: 8 Kanalzüge nebeneinander
         chan = tk.Frame(top, bg=BG, highlightthickness=1,
@@ -913,7 +903,7 @@ class HoerbildApp(tk.Tk):
 
         # Schlagwörter: je Gruppe eine Zeile
         tags = tk.Frame(tab, bg=BG)
-        tags.grid(row=2, column=0, sticky="nsew", padx=16, pady=(8, 0))
+        tags.grid(row=1, column=0, sticky="nsew", padx=16, pady=(8, 0))
         head(tags, "SCHLAGWÖRTER")
         self._tag_chips = {}
         for gname, tl in lis.TAG_GRUPPEN.items():
@@ -933,9 +923,19 @@ class HoerbildApp(tk.Tk):
 
         # Notiz
         nf = tk.Frame(tab, bg=BG)
-        nf.grid(row=3, column=0, sticky="ew", padx=16, pady=(2, 6))
+        nf.grid(row=2, column=0, sticky="ew", padx=16, pady=(2, 6))
         label(nf, "Notiz (optional)", bg=BG, fg=MUTED,
               font=(FONT, 9)).pack(side="left", padx=(0, 12))
+        language_bar = tk.Frame(nf, bg=BG)
+        language_bar.pack(side="right", padx=(12, 0))
+        label(language_bar, "Sprache / Language", bg=BG, fg=MUTED,
+              font=(FONT, 9)).pack(side="left", padx=(0, 8))
+        self._language_var = tk.StringVar(value=ii.LANGUAGES[self.impression_language])
+        self._language_choice = ttk.Combobox(
+            language_bar, textvariable=self._language_var,
+            values=tuple(ii.LANGUAGES.values()), state="readonly", width=10)
+        self._language_choice.pack(side="left")
+        self._language_choice.bind("<<ComboboxSelected>>", self._change_impression_language)
         self.notiz_var = tk.StringVar()
         ttk.Entry(nf, textvariable=self.notiz_var).pack(side="left", fill="x",
                                                         expand=True)
@@ -987,7 +987,7 @@ class HoerbildApp(tk.Tk):
         try:
             lis.speichern(self.eindruck, self.file, ziel=ziel)
         except OSError as exc:
-            self.status_lbl.configure(text=f"Eindruck nicht gespeichert: {exc}")
+            self.status_lbl.configure(text=f"{self._tr('Eindruck nicht gespeichert')}: {exc}")
 
     def _on_regler(self, key: str, v) -> None:
         if v is None:
